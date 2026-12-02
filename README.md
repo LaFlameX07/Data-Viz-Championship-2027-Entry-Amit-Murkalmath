@@ -1,29 +1,33 @@
-# 🏀 The DNA of Big Ten Women's Basketball
+# 🏀 How Big Ten Women's Basketball Wins
 
-[![Launch Live Interactive Dashboard](https://img.shields.io/badge/Launch%20Interactive%20Dashboard-GitHub%20Pages-E03A3E?style=for-the-badge&logo=github)](https://laflamex07.github.io/btaa-2027-wbb-dna/)
-![Event](https://img.shields.io/badge/2027%20BTAA-Data%20Viz%20Championship-F4B400?style=for-the-badge)
-![University](https://img.shields.io/badge/University%20of%20Maryland-%23TerpsLoveData-111111?style=for-the-badge)
+[![Launch Live Interactive Dashboard](https://img.shields.io/badge/Launch%20Interactive%20Dashboard-GitHub%20Pages-D9232E?style=for-the-badge&logo=github)](https://laflamex07.github.io/btaa-2027-wbb-dna/)
+![Event](https://img.shields.io/badge/2027%20BTAA-Data%20Viz%20Championship-F5B700?style=for-the-badge)
+![University](https://img.shields.io/badge/University%20of%20Maryland-%23TerpsLoveData-121417?style=for-the-badge)
 
-> **Explore how a decade-long NCAA shot-diet shift fractured into four unmistakable Big Ten play-styles—from full-court chaos to paint dominance and home-court fortresses.**
+## About This Project
+
+**How Big Ten Women's Basketball Wins** is an interactive visual story exploring how college women's basketball has changed over the past decade—and how the 18 teams in the Big Ten win games in very different ways.
+
+Starting with a 12-year look at Division I shot selection (2014–2026), where three-point attempts climbed from 28.6% to 34.0% while free-throw attempts declined, the dashboard zooms into the Big Ten by comparing **Fast-Break & Turnover Scoring** against **Inside-the-Paint Scoring**. Clicking any school logo opens its season profile and game-by-game margin strip. Visitors can also compare any two Big Ten teams head-to-head across five core categories and see how strongly home-court advantage swings scoring margins across all 18 arenas.
 
 ---
 
 ## Visual Preview
 
-![The DNA of Big Ten Women's Basketball Preview](assets/preview_dashboard.png)
+![How Big Ten Women's Basketball Wins Preview](assets/preview_dashboard.png)
 
-*(Click the red **Launch Interactive Dashboard** badge above to filter archetypes, inspect every team's game-by-game Season Heartbeat, and run live Head-to-Head DNA matchups across 2024–2026.)*
-
----
-
-## What's Inside the Interactive Story
-1. **Act 01 · The Modern Shot Diet (2014–2026):** Tracks NCAA Division I vs. Big Ten three-point attempt rate (`28.6% → 34.0%`) overtaking free-throw attempt rate (`32.8% → 28.3%`).
-2. **Act 02 · Hype (Chaos) vs. Paint Control:** Plots all 18 Big Ten schools with official logos across four tactical archetypes, paired with a clickable **Trading-Card Dossier** and **Season Heartbeat Barcode**.
-3. **Act 03 · Style DNA (Tale of the Tape):** Overlays any two Big Ten teams on a 5-axis normalized radar (*Paint Share, Chaos Share, 3PA Rate, Defensive Stop, Win Rate*) alongside animated tug-of-war stat bars.
-4. **Act 04 · The Home-Court Fortress:** Compares Home vs. Away scoring margins and win percentages across every Big Ten arena.
+*(Click the **Launch Interactive Dashboard** badge above to switch between Light and Dim modes, toggle 2024–2026 seasons, filter team styles, and compare any two Big Ten schools.)*
 
 ---
 
-## Data & AI Disclosure
+## What's Inside
+1. **01 · 12-Year Trend (2014–2026):** Tracks Division I vs. Big Ten three-point attempt share overtaking free-throw attempt share.
+2. **02 · Team Styles:** Maps all 18 Big Ten teams by inside-the-paint scoring vs. fast-break & turnover scoring, with clickable school logos and game-by-game margin bars.
+3. **03 · Head-to-Head Matchup:** Compares any two Big Ten teams across five normalized categories (*Inside Scoring, Fast Break & TOV, 3-Point Volume, Defense, Win Rate*) with side-by-side stat bars.
+4. **04 · Home vs. Away:** Shows each team's home-court advantage in average scoring margin and win percentage.
+
+---
+
+## Data Source
 * **Source:** Official 2027 BTAA NCAA Women's Basketball Dataset (SportsDataverse / ESPN `team_box.csv`, `teams.csv`, `rankings.csv`). Raw data files are excluded from this repository in compliance with BTAA guidelines.
-* **AI Disclosure:** Generative AI was used to assist with Python data pipeline structuring, Plotly/HTML interactivity, and UI layout prototyping.
+* **Note:** AI was used only for minor cosmetic styling adjustments.
