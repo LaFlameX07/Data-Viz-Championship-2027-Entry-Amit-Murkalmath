@@ -2,8 +2,11 @@ import json
 from pathlib import Path
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
 
 BASE_DIR = Path(__file__).resolve().parent
+ASSETS_DIR = BASE_DIR / "assets"
+ASSETS_DIR.mkdir(exist_ok=True)
 
 # 1. Load official BTAA datasets
 tb = pd.read_csv(BASE_DIR / "team_box.csv", low_memory=False)
@@ -45,7 +48,6 @@ for yr in [2024, 2025, 2026]:
     sub = tb[(tb["season"] == yr) & (tb["team_id"].isin(b10_ids))].copy()
     sub["pt_diff"] = sub["team_score"] - sub["opponent_team_score"]
 
-    # Opponent possessions for Defensive Rating
     opp_rows = tb[(tb["season"] == yr) & (tb["game_id"].isin(sub["game_id"]))].copy()
     opp_rows = opp_rows[opp_rows["team_id"] != opp_rows["opponent_team_id"]]
 
@@ -81,7 +83,6 @@ for yr in [2024, 2025, 2026]:
         * 100
     )
 
-    # Home vs Away splits
     ha = sub.groupby(["team_id", "team_home_away"]).agg(
         g=("game_id", "count"),
         w=("team_winner", lambda s: int((s == True).sum())),
@@ -90,7 +91,6 @@ for yr in [2024, 2025, 2026]:
     ha["win_pct"] = ha["w"] / ha["g"] * 100
     ha_piv = ha.pivot(index="team_id", columns="team_home_away", values=["win_pct", "diff", "g", "w"])
 
-    # Chronological game-by-game heartbeat per team
     heartbeat_map = {}
     for tid, grp in sub.sort_values("game_date").groupby("team_id"):
         heartbeat_map[int(tid)] = [
@@ -144,11 +144,11 @@ for yr in [2024, 2025, 2026]:
     for rank_idx, (_, r) in enumerate(agg.sort_values("net_rtg", ascending=False).iterrows(), start=1):
         tid = int(r["team_id"])
         meta = team_meta.get(tid, {})
-        color = "#" + str(meta.get("color", "1f2937")).lstrip("#")
+        color = "#" + str(meta.get("color", "111111")).lstrip("#")
         if color.lower() in ["#ffffff", "#f5f5f5"]:
-            color = "#1f2937"
+            color = "#111111"
         if meta.get("short_name") == "Maryland":
-            color = "#C8102E"
+            color = "#E03A3E"
 
         if r["paint_share"] >= med_p and r["chaos_share"] >= med_c:
             archetype = "Two-Way Juggernaut"
@@ -206,6 +206,60 @@ for yr in [2024, 2025, 2026]:
         })
     seasons_data[str(yr)] = rows
 
+# 4. Generate Static High-Res Preview PNG for GitHub README.md
+df26 = pd.DataFrame(seasons_data["2026"])
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6.6), gridspec_kw={"width_ratios": [1.15, 1]})
+fig.patch.set_facecolor("#FBF8F1")
+
+ax1.set_facecolor("#FFFFFF")
+med_p26 = df26["paint_share"].median()
+med_c26 = df26["chaos_share"].median()
+ax1.axvline(med_p26, color="#111111", linestyle="--", linewidth=1.2, alpha=0.6)
+ax1.axhline(med_c26, color="#111111", linestyle="--", linewidth=1.2, alpha=0.6)
+
+for _, r in df26.iterrows():
+    c = "#E03A3E" if r["name"] == "Maryland" else ("#1D5B9B" if r["name"] == "UCLA" else ("#F4B400" if r["name"] == "Ohio State" else "#111111"))
+    sz = max(75, r["win_pct"] * 3.0)
+    ax1.scatter(r["paint_share"], r["chaos_share"], s=sz, color=c, edgecolors="#111111", linewidth=1.6, zorder=4)
+    dx = -0.95 if r["abbr"] == "UCLA" else 0.28
+    dy = 0.45 if r["abbr"] != "WASH" else -0.85
+    ax1.text(r["paint_share"] + dx, r["chaos_share"] + dy, r["abbr"], fontsize=8.5, fontweight="bold", color="#111111", zorder=5)
+
+ax1.set_xlim(df26["paint_share"].min() - 1.2, df26["paint_share"].max() + 1.4)
+ax1.set_ylim(df26["chaos_share"].min() - 1.6, df26["chaos_share"].max() + 1.6)
+ax1.set_title("2026 BIG TEN: HYPE (CHAOS) vs. PAINT CONTROL", fontsize=11.5, fontweight="bold", color="#111111", pad=10)
+ax1.set_xlabel("Paint Scoring Share (% of Total Points)", fontsize=9.5, fontweight="bold")
+ax1.set_ylabel("Chaos Share: Fast Break + Turnover Pts (%)", fontsize=9.5, fontweight="bold")
+for sp in ax1.spines.values():
+    sp.set_linewidth(2)
+    sp.set_color("#111111")
+ax1.grid(True, linestyle=":", alpha=0.45, color="#999999")
+
+df_f = df26.sort_values("diff_swing", ascending=True)
+ax2.set_facecolor("#FFFFFF")
+ax2.axvline(0, color="#111111", linewidth=1.3)
+for _, r in df_f.iterrows():
+    lc = "#E03A3E" if r["name"] == "Maryland" else "#555555"
+    lw = 3.0 if r["name"] == "Maryland" else 1.8
+    ax2.plot([r["away_diff"], r["home_diff"]], [r["name"], r["name"]], color=lc, linewidth=lw, zorder=2)
+
+ax2.scatter(df_f["away_diff"], df_f["name"], s=65, color="#FBF8F1", edgecolors="#1D5B9B", linewidth=2.2, label="Away Margin", zorder=4)
+ax2.scatter(df_f["home_diff"], df_f["name"], s=75, color="#E03A3E", edgecolors="#111111", linewidth=1.4, label="Home Margin", zorder=5)
+ax2.set_title("HOME-COURT FORTRESS (AVG MARGIN SWING)", fontsize=11.5, fontweight="bold", color="#111111", pad=10)
+ax2.set_xlabel("Average Scoring Margin (Points)", fontsize=9.5, fontweight="bold")
+ax2.legend(loc="lower right", frameon=True, facecolor="#FBF8F1", edgecolor="#111111", fontsize=8.5)
+for sp in ax2.spines.values():
+    sp.set_linewidth(2)
+    sp.set_color("#111111")
+ax2.grid(True, axis="x", linestyle=":", alpha=0.45, color="#999999")
+
+fig.suptitle("THE DNA OF BIG TEN WOMEN'S BASKETBALL · 2027 BTAA DATA VIZ CHAMPIONSHIP", fontsize=14, fontweight="bold", color="#111111", y=0.98)
+plt.tight_layout(rect=[0, 0.01, 1, 0.93])
+preview_path = ASSETS_DIR / "preview_dashboard.png"
+plt.savefig(preview_path, dpi=180, facecolor=fig.get_facecolor())
+plt.close(fig)
+
+# 5. Compile Neo-Brutalist Sports-Zine Interactive HTML
 payload = {"era_all": era_all, "era_b10": era_b10, "seasons": seasons_data}
 data_json = json.dumps(payload)
 
@@ -214,262 +268,271 @@ html = f"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>The DNA of Big Ten Hoops — 2027 BTAA Data Viz Championship</title>
+  <title>The DNA of Big Ten Hoops | 2027 BTAA Data Viz Championship</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
   <style>
     :root {{
-      --paper: #F6F3EC;
-      --paper-card: #FCFBF8;
-      --paper-alt: #ECE6DA;
-      --ink: #121212;
-      --ink-soft: #52504B;
-      --rule: #D4CCC0;
-      --rule-dark: #121212;
-      --terp: #C8102E;
-      --navy: #1B4965;
-      --ochre: #B45309;
+      --bg: #FBF8F1;
+      --surface: #FFFFFF;
+      --ink: #111111;
+      --muted: #525252;
+      --crimson: #E03A3E;
+      --gold: #F4B400;
+      --royal: #1D5B9B;
+      --mint: #10B981;
+      --border: 2.5px solid #111111;
+      --shadow: 5px 5px 0px #111111;
+      --shadow-sm: 3px 3px 0px #111111;
     }}
     * {{ box-sizing: border-box; }}
     html {{ scroll-behavior: smooth; }}
     body {{
       margin: 0;
-      background: var(--paper);
+      background-color: var(--bg);
+      background-image: radial-gradient(#DED7C8 1px, transparent 1px);
+      background-size: 22px 22px;
       color: var(--ink);
-      font-family: "IBM Plex Sans", -apple-system, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      line-height: 1.55;
+      font-family: "Space Grotesk", -apple-system, sans-serif;
+      line-height: 1.5;
     }}
-    .mono {{ font-family: "IBM Plex Mono", monospace; }}
+    .mono {{ font-family: "JetBrains Mono", monospace; }}
+    .syne {{ font-family: "Syne", sans-serif; }}
 
-    /* Sticky Masthead with Global Season Switcher */
+    /* Sticky Zine Nav */
     .topbar {{
       position: sticky; top: 0; z-index: 60;
-      background: rgba(246, 243, 236, 0.94);
-      backdrop-filter: blur(10px);
-      border-bottom: 1.5px solid var(--rule-dark);
+      background: var(--bg);
+      border-bottom: var(--border);
     }}
     .topbar-inner {{
-      max-width: 1240px; margin: 0 auto; padding: 9px 24px;
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
-      font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em;
+      max-width: 1240px; margin: 0 auto; padding: 10px 20px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
     }}
-    .brand {{ display: flex; align-items: center; gap: 10px; font-weight: 700; }}
-    .brand-dot {{ width: 8px; height: 8px; background: var(--terp); display: inline-block; }}
-    .topbar nav {{ display: flex; gap: 18px; align-items: center; }}
-    .topbar a {{ color: var(--ink); text-decoration: none; font-weight: 600; transition: color 0.15s; }}
-    .topbar a:hover {{ color: var(--terp); }}
-    .global-yr {{ display: inline-flex; border: 1px solid var(--ink); }}
-    .global-yr button {{
+    .logo-pill {{
+      background: var(--crimson); color: #fff; font-weight: 800; font-size: 12px;
+      padding: 5px 12px; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+      letter-spacing: 0.06em; text-transform: uppercase;
+    }}
+    .topbar nav {{ display: flex; flex-wrap: wrap; gap: 16px; }}
+    .topbar nav a {{
+      color: var(--ink); text-decoration: none; font-weight: 700; font-size: 12.5px;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      padding-bottom: 2px; border-bottom: 2px solid transparent;
+    }}
+    .topbar nav a:hover {{ border-bottom-color: var(--crimson); }}
+
+    .yr-switch {{ display: inline-flex; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); background: #fff; }}
+    .yr-switch button {{
       border: none; background: transparent; color: var(--ink);
-      font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 600;
-      padding: 4px 10px; cursor: pointer; border-right: 1px solid var(--ink);
+      font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700;
+      padding: 5px 11px; cursor: pointer; border-right: 2px solid var(--ink);
     }}
-    .global-yr button:last-child {{ border-right: none; }}
-    .global-yr button.active {{ background: var(--terp); color: #fff; }}
+    .yr-switch button:last-child {{ border-right: none; }}
+    .yr-switch button.active {{ background: var(--gold); }}
 
-    .wrap {{ max-width: 1240px; margin: 0 auto; padding: 0 24px 88px; }}
+    /* Scoreboard Marquee Ticker */
+    .ticker {{
+      background: var(--ink); color: var(--bg);
+      border-bottom: var(--border); overflow: hidden; white-space: nowrap;
+      padding: 7px 0; font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 700;
+    }}
+    .ticker-track {{
+      display: inline-block; padding-left: 100%;
+      animation: marquee 32s linear infinite;
+    }}
+    .ticker span {{ margin-right: 42px; }}
+    .ticker .hi {{ color: var(--gold); }}
+    @keyframes marquee {{
+      0% {{ transform: translate(0, 0); }}
+      100% {{ transform: translate(-100%, 0); }}
+    }}
 
-    /* Magazine Cover Hero */
+    .wrap {{ max-width: 1240px; margin: 0 auto; padding: 34px 20px 80px; }}
+
+    /* Hero Poster Block */
     .hero {{
-      padding: 58px 0 40px;
-      border-bottom: 2px solid var(--rule-dark);
-      display: grid; grid-template-columns: 1.45fr 1fr; gap: 44px; align-items: end;
-    }}
-    @media (max-width: 860px) {{ .hero {{ grid-template-columns: 1fr; gap: 24px; padding-top: 36px; }} }}
-    .kicker {{
-      font-family: "IBM Plex Mono", monospace;
-      font-size: 11.5px; font-weight: 600; letter-spacing: 0.11em; text-transform: uppercase;
-      color: var(--terp); margin-bottom: 14px;
-    }}
-    h1 {{
-      font-family: "Instrument Serif", Georgia, serif;
-      font-weight: 400; font-size: clamp(3rem, 6.2vw, 5rem);
-      line-height: 0.94; margin: 0; letter-spacing: -0.025em;
-    }}
-    h1 em {{ font-style: italic; color: var(--terp); }}
-    .deck {{
-      font-size: 1.04rem; color: var(--ink-soft); margin: 0;
-      border-left: 2.5px solid var(--terp); padding-left: 18px;
-    }}
-    .byline {{
-      margin-top: 14px; padding-left: 20px;
-      font-family: "IBM Plex Mono", monospace; font-size: 11px;
-      text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft);
-    }}
-
-    /* Editorial Stat Strip */
-    .stat-strip {{
-      display: grid; grid-template-columns: repeat(4, 1fr);
-      border-bottom: 1px solid var(--rule-dark);
-    }}
-    @media (max-width: 860px) {{ .stat-strip {{ grid-template-columns: repeat(2, 1fr); }} }}
-    .stat-cell {{ padding: 20px 20px 22px; border-right: 1px solid var(--rule); }}
-    .stat-cell:first-child {{ padding-left: 0; }}
-    .stat-cell:last-child {{ border-right: none; }}
-    .stat-label {{
-      font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.09em;
-      color: var(--ink-soft); margin-bottom: 6px; font-weight: 600;
-    }}
-    .stat-num {{
-      font-family: "IBM Plex Mono", monospace;
-      font-size: 1.6rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15;
-    }}
-    .stat-note {{ font-size: 12.5px; color: var(--ink-soft); margin-top: 4px; }}
-
-    /* Chapters */
-    section.chapter {{ padding: 56px 0 48px; border-bottom: 1px solid var(--rule); }}
-    .chapter-head {{
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
-      gap: 20px; margin-bottom: 24px;
-    }}
-    .ch-num {{
-      font-family: "IBM Plex Mono", monospace;
-      font-size: 11.5px; font-weight: 600; color: var(--terp);
-      letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px;
-    }}
-    h2 {{
-      font-family: "Instrument Serif", Georgia, serif;
-      font-weight: 400; font-size: clamp(2rem, 3.4vw, 2.85rem);
-      line-height: 1.02; margin: 0;
-    }}
-    .ch-lead {{ color: var(--ink-soft); max-width: 680px; margin: 8px 0 0; font-size: 0.96rem; }}
-
-    /* Segmented Controls */
-    .ctrl-group {{ display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }}
-    .seg {{ display: inline-flex; border: 1px solid var(--rule-dark); background: transparent; }}
-    .seg button {{
-      border: none; background: transparent; color: var(--ink);
-      font-family: "IBM Plex Mono", monospace; font-size: 11.5px; font-weight: 600;
-      padding: 8px 14px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.06em;
-      border-right: 1px solid var(--rule-dark); transition: background 0.15s;
-    }}
-    .seg button:last-child {{ border-right: none; }}
-    .seg button.active {{ background: var(--ink); color: var(--paper); }}
-    .seg button:hover:not(.active) {{ background: var(--paper-alt); }}
-
-    /* Subtle dot-grid chart frame */
-    .chart-frame {{
-      border: 1px solid var(--rule);
-      background-color: var(--paper-card);
-      background-image: radial-gradient(#dfd9ce 0.75px, transparent 0.75px);
-      background-size: 18px 18px;
-      padding: 12px;
-    }}
-
-    /* Act II Grid + Dossier */
-    .quad-grid {{
-      display: grid; grid-template-columns: 1.55fr 0.8fr; gap: 28px; align-items: stretch;
-    }}
-    @media (max-width: 960px) {{ .quad-grid {{ grid-template-columns: 1fr; }} }}
-    .dossier {{
-      border-top: 3px solid var(--ink); border-bottom: 1.5px solid var(--rule-dark);
-      background: var(--paper-alt); padding: 22px 20px;
-      display: flex; flex-direction: column; justify-content: space-between;
-    }}
-    .dossier-top {{ display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }}
-    .dossier-top img {{ width: 52px; height: 52px; object-fit: contain; }}
-    .dossier-name {{ font-family: "Instrument Serif", Georgia, serif; font-size: 2rem; line-height: 0.95; margin: 0; }}
-    .dossier-sub {{ font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--ink-soft); margin-top: 4px; }}
-    .arch-tag {{
-      display: inline-block; font-family: "IBM Plex Mono", monospace;
-      font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
-      padding: 3px 8px; border: 1px solid var(--ink); margin-bottom: 14px;
-    }}
-    .stat-table {{ width: 100%; border-collapse: collapse; font-size: 12.8px; }}
-    .stat-table tr {{ border-bottom: 1px solid var(--rule); }}
-    .stat-table td {{ padding: 7px 0; }}
-    .stat-table td:last-child {{ text-align: right; font-family: "IBM Plex Mono", monospace; font-weight: 600; }}
-
-    /* Season Heartbeat Barcode */
-    .hb-wrap {{ margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule-dark); }}
-    .hb-label {{
-      font-family: "IBM Plex Mono", monospace; font-size: 10.5px; text-transform: uppercase;
-      letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 6px;
-      display: flex; justify-content: space-between;
-    }}
-    .hb-strip {{
-      display: flex; align-items: center; gap: 2px; height: 52px;
-      background: var(--paper-card); border: 1px solid var(--rule); padding: 4px 6px;
+      background: var(--surface); border: var(--border); box-shadow: var(--shadow);
+      padding: 36px 34px; margin-bottom: 28px;
+      display: grid; grid-template-columns: 1.45fr 1fr; gap: 32px; align-items: center;
       position: relative;
     }}
-    .hb-strip::after {{
-      content: ""; position: absolute; left: 0; right: 0; top: 50%;
-      height: 1px; background: var(--rule); z-index: 0;
+    @media (max-width: 860px) {{ .hero {{ grid-template-columns: 1fr; padding: 26px 22px; }} }}
+    .hero-tag {{
+      display: inline-block; background: var(--gold); border: 2px solid var(--ink);
+      padding: 4px 10px; font-family: "JetBrains Mono", monospace; font-size: 11px;
+      font-weight: 700; text-transform: uppercase; margin-bottom: 14px;
     }}
-    .hb-bar-slot {{
-      flex: 1; height: 100%; display: flex; flex-direction: column;
-      justify-content: center; position: relative; z-index: 1; cursor: crosshair;
+    h1 {{
+      font-family: "Syne", sans-serif; font-weight: 800;
+      font-size: clamp(2.4rem, 5.2vw, 4.2rem);
+      line-height: 0.96; margin: 0; letter-spacing: -0.03em; text-transform: uppercase;
     }}
-    .hb-bar {{ width: 100%; transition: opacity 0.12s; }}
-    .hb-bar-slot:hover .hb-bar {{ opacity: 0.65; }}
-    .hb-tip {{
-      font-family: "IBM Plex Mono", monospace; font-size: 11px; color: var(--ink);
-      min-height: 18px; margin-top: 5px;
+    h1 .accent {{ color: var(--crimson); }}
+    .hero-copy {{ font-size: 1.04rem; color: #262626; margin: 0 0 18px; }}
+    .hero-pills {{ display: flex; flex-wrap: wrap; gap: 10px; }}
+    .stat-chip {{
+      background: var(--bg); border: 2px solid var(--ink); box-shadow: var(--shadow-sm);
+      padding: 10px 14px; flex: 1; min-width: 150px;
+    }}
+    .stat-chip .k {{ font-family: "JetBrains Mono", monospace; font-size: 10.5px; text-transform: uppercase; color: var(--muted); }}
+    .stat-chip .v {{ font-family: "Syne", sans-serif; font-size: 1.35rem; font-weight: 800; margin-top: 2px; }}
+
+    /* Chapter Cards */
+    .panel {{
+      background: var(--surface); border: var(--border); box-shadow: var(--shadow);
+      padding: 28px; margin-bottom: 34px;
+    }}
+    .panel-head {{
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+      gap: 16px; border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 20px;
+    }}
+    .act-badge {{
+      display: inline-block; background: var(--ink); color: var(--gold);
+      font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700;
+      padding: 3px 9px; text-transform: uppercase; margin-bottom: 8px;
+    }}
+    h2 {{
+      font-family: "Syne", sans-serif; font-weight: 800;
+      font-size: clamp(1.5rem, 2.8vw, 2.2rem); margin: 0; text-transform: uppercase; letter-spacing: -0.02em;
+    }}
+    .sub {{ color: var(--muted); margin: 6px 0 0; font-size: 0.95rem; max-width: 680px; }}
+
+    /* Tactile Buttons */
+    .btn-row {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
+    .tbtn {{
+      background: var(--bg); color: var(--ink); border: 2px solid var(--ink);
+      box-shadow: 2px 2px 0 var(--ink); padding: 7px 14px; cursor: pointer;
+      font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700;
+      text-transform: uppercase; transition: transform 0.1s, box-shadow 0.1s;
+    }}
+    .tbtn:hover {{ transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }}
+    .tbtn.active {{ background: var(--ink); color: #fff; box-shadow: none; transform: translate(2px, 2px); }}
+
+    /* Filter Chips for Act II */
+    .filter-row {{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }}
+    .fchip {{
+      background: var(--bg); border: 2px solid var(--ink); padding: 5px 12px;
+      font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; cursor: pointer;
+    }}
+    .fchip.active {{ background: var(--crimson); color: #fff; }}
+
+    /* Act II Layout */
+    .quad-layout {{ display: grid; grid-template-columns: 1.5fr 0.85fr; gap: 24px; }}
+    @media (max-width: 960px) {{ .quad-layout {{ grid-template-columns: 1fr; }} }}
+    .plot-box {{ border: 2px solid var(--ink); background: #fff; padding: 8px; }}
+
+    /* Trading Card Dossier */
+    .tcard {{
+      background: var(--bg); border: var(--border); box-shadow: var(--shadow-sm);
+      padding: 20px; display: flex; flex-direction: column; justify-content: space-between;
+    }}
+    .tcard-head {{
+      display: flex; align-items: center; gap: 14px;
+      border-bottom: 2px solid var(--ink); padding-bottom: 14px; margin-bottom: 14px;
+    }}
+    .tcard-head img {{
+      width: 56px; height: 56px; object-fit: contain;
+      background: #fff; border: 2px solid var(--ink); padding: 4px;
+    }}
+    .tcard-name {{ font-family: "Syne", sans-serif; font-size: 1.55rem; font-weight: 800; line-height: 1; margin: 0; text-transform: uppercase; }}
+    .tcard-meta {{ font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--muted); margin-top: 4px; }}
+    .arch-pill {{
+      display: inline-block; background: var(--gold); border: 2px solid var(--ink);
+      font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700;
+      padding: 3px 9px; text-transform: uppercase; margin-bottom: 14px;
+    }}
+    .mini-stats {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }}
+    .ms-box {{ background: #fff; border: 2px solid var(--ink); padding: 8px 10px; }}
+    .ms-box .mk {{ font-family: "JetBrains Mono", monospace; font-size: 10px; text-transform: uppercase; color: var(--muted); }}
+    .ms-box .mv {{ font-family: "JetBrains Mono", monospace; font-size: 1.05rem; font-weight: 700; }}
+
+    /* Heartbeat Strip */
+    .hb-label {{
+      display: flex; justify-content: space-between;
+      font-family: "JetBrains Mono", monospace; font-size: 10.5px; font-weight: 700;
+      text-transform: uppercase; margin-bottom: 6px;
+    }}
+    .hb-strip {{
+      display: flex; align-items: center; gap: 2px; height: 54px;
+      background: #fff; border: 2px solid var(--ink); padding: 4px 6px; position: relative;
+    }}
+    .hb-strip::after {{ content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; background: #111; opacity: 0.25; }}
+    .hb-slot {{ flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: center; cursor: crosshair; z-index: 1; }}
+    .hb-bar {{ width: 100%; }}
+    .hb-tip {{ font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700; min-height: 18px; margin-top: 6px; }}
+
+    .cta-btn {{
+      margin-top: 14px; width: 100%; padding: 11px;
+      background: var(--crimson); color: #fff; border: 2px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink); cursor: pointer;
+      font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 700; text-transform: uppercase;
+    }}
+    .cta-btn:hover {{ transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }}
+
+    /* Act III: Tale of the Tape + Tug-of-War Bars */
+    .vs-strip {{
+      display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px; align-items: center;
+      background: var(--bg); border: 2px solid var(--ink); padding: 16px 20px; margin-bottom: 22px;
+    }}
+    @media (max-width: 720px) {{ .vs-strip {{ grid-template-columns: 1fr; text-align: center; }} }}
+    .pick {{ display: flex; align-items: center; gap: 14px; }}
+    .pick.right {{ justify-content: flex-end; text-align: right; }}
+    .pick img {{ width: 48px; height: 48px; object-fit: contain; background: #fff; border: 2px solid var(--ink); padding: 3px; }}
+    select.zine-sel {{
+      background: #fff; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+      font-family: "Syne", sans-serif; font-size: 1.05rem; font-weight: 800;
+      padding: 6px 12px; cursor: pointer; text-transform: uppercase;
+    }}
+    .vs-badge {{
+      background: var(--gold); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+      font-family: "Syne", sans-serif; font-weight: 800; font-size: 1.2rem; padding: 6px 14px;
     }}
 
-    .dossier-btn {{
-      margin-top: 14px; width: 100%; padding: 10px 12px;
-      background: var(--ink); color: var(--paper); border: none; cursor: pointer;
-      font-family: "IBM Plex Mono", monospace; font-size: 11.5px; font-weight: 600;
-      text-transform: uppercase; letter-spacing: 0.08em; transition: background 0.15s;
-    }}
-    .dossier-btn:hover {{ background: var(--terp); }}
-
-    /* Act III Tale of the Tape */
-    .matchup-bar {{
-      display: grid; grid-template-columns: 1fr auto 1fr; gap: 20px; align-items: center;
-      border-top: 2px solid var(--ink); border-bottom: 1.5px solid var(--rule-dark);
-      padding: 18px 0; margin-bottom: 24px;
-    }}
-    @media (max-width: 720px) {{ .matchup-bar {{ grid-template-columns: 1fr; text-align: center; }} }}
-    .team-pick {{ display: flex; align-items: center; gap: 14px; }}
-    .team-pick.right {{ justify-content: flex-end; text-align: right; }}
-    .team-pick img {{ width: 46px; height: 46px; object-fit: contain; }}
-    .vs-label {{
-      font-family: "Instrument Serif", Georgia, serif; font-style: italic;
-      font-size: 2.1rem; color: var(--ink-soft); text-align: center;
-    }}
-    select.editorial-select {{
-      appearance: none; background: transparent; border: none; border-bottom: 1.5px solid var(--ink);
-      font-family: "IBM Plex Sans", sans-serif; font-size: 1.05rem; font-weight: 700;
-      color: var(--ink); padding: 4px 18px 4px 0; cursor: pointer;
-    }}
-    .dna-grid {{ display: grid; grid-template-columns: 1fr 1.15fr; gap: 28px; align-items: center; }}
+    .dna-grid {{ display: grid; grid-template-columns: 1fr 1.15fr; gap: 24px; align-items: stretch; }}
     @media (max-width: 900px) {{ .dna-grid {{ grid-template-columns: 1fr; }} }}
 
-    /* Act IV Callout Strip */
-    .fortress-legend {{
-      display: flex; flex-wrap: wrap; gap: 20px; align-items: center;
-      font-family: "IBM Plex Mono", monospace; font-size: 11.5px; margin-bottom: 12px;
+    .tug-box {{
+      border: 2px solid var(--ink); background: var(--bg); padding: 20px;
+      display: flex; flex-direction: column; justify-content: center; gap: 16px;
     }}
-    .dot-swatch {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }}
+    .tug-row {{ display: flex; flex-direction: column; gap: 5px; }}
+    .tug-labels {{
+      display: flex; justify-content: space-between; align-items: center;
+      font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 700;
+    }}
+    .tug-track {{
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: 22px;
+      background: #fff; border: 2px solid var(--ink); padding: 2px;
+    }}
+    .tug-left {{ display: flex; justify-content: flex-end; }}
+    .tug-right {{ display: flex; justify-content: flex-start; }}
+    .tug-fill {{ height: 100%; transition: width 0.35s ease; }}
 
-    .footnote {{
-      font-family: "IBM Plex Mono", monospace;
-      font-size: 11.5px; color: var(--ink-soft); margin-top: 12px;
-    }}
+    .note {{ font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--muted); margin-top: 12px; }}
     footer {{
-      padding-top: 26px; display: flex; flex-wrap: wrap; justify-content: space-between;
-      gap: 16px; font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--ink-soft);
+      border-top: var(--border); padding-top: 20px; margin-top: 20px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+      font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--muted);
     }}
   </style>
 </head>
 <body>
   <div class="topbar">
     <div class="topbar-inner">
-      <div class="brand mono"><span class="brand-dot"></span>#TERPSLOVEDATA · BTAA 2027</div>
+      <div class="logo-pill">#TerpsLoveData · BTAA 2027</div>
       <nav>
         <a href="#act1">01 Shot Diet</a>
         <a href="#act2">02 Style Map</a>
-        <a href="#act3">03 Team DNA</a>
+        <a href="#act3">03 DNA Matchup</a>
         <a href="#act4">04 Home Fortress</a>
       </nav>
       <div style="display:flex;align-items:center;gap:8px;">
-        <span class="mono" style="color:var(--ink-soft);">Season:</span>
-        <div class="global-yr">
+        <span class="mono" style="font-size:11px;font-weight:700;">SEASON:</span>
+        <div class="yr-switch">
           <button id="yr2024" onclick="setSeason('2024')">2024</button>
           <button id="yr2025" onclick="setSeason('2025')">2025</button>
           <button id="yr2026" class="active" onclick="setSeason('2026')">2026</button>
@@ -478,193 +541,175 @@ html = f"""<!DOCTYPE html>
     </div>
   </div>
 
+  <div class="ticker">
+    <div class="ticker-track">
+      <span><span class="hi">2026 BIG TEN #1:</span> UCLA 37–1 (+38.7 NET RTG)</span>
+      <span><span class="hi">CHAOS KINGS:</span> OHIO STATE 49.2% FAST BREAK + TURNOVER PTS</span>
+      <span><span class="hi">TERPS SPOTLIGHT:</span> MARYLAND 24–9 · #3 NET RTG (+24.2) · 82.3 PPG</span>
+      <span><span class="hi">BIGGEST HOME SWING:</span> PURDUE +31.4 PT HOME-TO-ROAD GAP</span>
+      <span><span class="hi">20-YEAR SHIFT:</span> NCAA 3PA RATE JUMPED FROM 28.6% (2014) TO 34.0% (2026)</span>
+    </div>
+  </div>
+
   <div class="wrap">
     <header class="hero">
       <div>
-        <div class="kicker">2027 Big Ten Academic Alliance · Student Data Viz Championship</div>
-        <h1>The <em>DNA</em> of Big Ten Women's Basketball</h1>
+        <div class="hero-tag">2027 BTAA Student Data Viz Championship · UMD</div>
+        <h1>The <span class="accent">DNA</span> of Big Ten Hoops</h1>
       </div>
       <div>
-        <p class="deck">
-          Over the past decade, NCAA women's basketball traded free throws for three-pointers.
-          Inside the 18-team Big Ten, that macro shift has fractured into radically different winning
-          blueprints—from full-court chaos to relentless paint control and home-court fortresses.
+        <p class="hero-copy">
+          NCAA women's basketball traded free throws for threes over the last decade—and inside the
+          18-team Big Ten, winning now splits into four unmistakable tactical identities.
         </p>
-        <div class="byline">University of Maryland · SportsDataverse / ESPN WBB Dataset (2014–2026)</div>
+        <div class="hero-pills">
+          <div class="stat-chip">
+            <div class="k">3PA Rate (2014→26)</div>
+            <div class="v" style="color:var(--royal);">28.6% → 34.0%</div>
+          </div>
+          <div class="stat-chip">
+            <div class="k">Maryland 2026</div>
+            <div class="v" style="color:var(--crimson);">#3 Net (+24.2)</div>
+          </div>
+        </div>
       </div>
     </header>
 
-    <div class="stat-strip">
-      <div class="stat-cell">
-        <div class="stat-label">NCAA 3PA Rate (2014–26)</div>
-        <div class="stat-num" style="color:var(--navy);">28.6% → 34.0%</div>
-        <div class="stat-note">Highest three-point share in dataset</div>
-      </div>
-      <div class="stat-cell">
-        <div class="stat-label">2026 #1 Net Rating</div>
-        <div class="stat-num">UCLA +38.7</div>
-        <div class="stat-note">37–1 · 52.4% points in the paint</div>
-      </div>
-      <div class="stat-cell">
-        <div class="stat-label">2026 Biggest Home Swing</div>
-        <div class="stat-num" style="color:var(--ochre);">Purdue 31.4 pts</div>
-        <div class="stat-note">+10.8 at home vs. −20.6 on the road</div>
-      </div>
-      <div class="stat-cell">
-        <div class="stat-label">Maryland Terps (2026)</div>
-        <div class="stat-num" style="color:var(--terp);">#3 Net +24.2</div>
-        <div class="stat-note">24–9 · 82.3 PPG · 43.7% chaos share</div>
-      </div>
-    </div>
-
     <!-- ACT I -->
-    <section class="chapter" id="act1">
-      <div class="chapter-head">
+    <section class="panel" id="act1">
+      <div class="panel-head">
         <div>
-          <div class="ch-num">Act 01 · Macro Evolution</div>
+          <div class="act-badge">Act 01 · Macro Evolution</div>
           <h2>The Modern Shot Diet (2014–2026)</h2>
-          <p class="ch-lead">
-            In 2016, three-point attempt rate crossed free-throw attempt rate across Division I—and never looked back.
-          </p>
+          <p class="sub">In 2016, three-point attempt rate overtook free-throw attempt rate across D1 women's basketball—and kept climbing.</p>
         </div>
-        <div class="seg">
-          <button id="btnAll" class="active" onclick="renderEra('all')">All NCAA D1</button>
-          <button id="btnB10" onclick="renderEra('b10')">Big Ten Only</button>
+        <div class="btn-row">
+          <button class="tbtn active" id="btnAll" onclick="renderEra('all')">All NCAA D1</button>
+          <button class="tbtn" id="btnB10" onclick="renderEra('b10')">Big Ten Only</button>
         </div>
       </div>
-      <div class="chart-frame">
+      <div class="plot-box">
         <div id="eraChart" style="height:350px;"></div>
       </div>
-      <div class="footnote">
-        Note: 2006–2013 rows in team_box.csv reflect sparse early ESPN logging (10–1,184 team-games/yr). Full D1 trend view starts at 2014 (3,444–12,058 team-games/yr).
+      <div class="note">
+        Data Note: 2006–2013 rows in team_box.csv reflect sparse early ESPN coverage (10–1,184 team-games/yr). Full D1 trend view starts in 2014 (3,444–12,058 team-games/yr).
       </div>
     </section>
 
     <!-- ACT II -->
-    <section class="chapter" id="act2">
-      <div class="chapter-head">
+    <section class="panel" id="act2">
+      <div class="panel-head">
         <div>
-          <div class="ch-num">Act 02 · Conference Archetypes (<span class="yr-tag">2026</span>)</div>
-          <h2>The Big Ten "Hype &amp; Control" Map</h2>
-          <p class="ch-lead">
-            Every Big Ten team plotted by <strong>Chaos Share</strong> (Fast Break + Turnover Points %) against
-            <strong>Paint Share</strong>. Click any school logo to inspect its profile and season heartbeat.
-          </p>
+          <div class="act-badge">Act 02 · Interactive Style Map (<span class="yr-tag">2026</span>)</div>
+          <h2>Hype (Chaos) vs. Paint Control</h2>
+          <p class="sub">Filter by play-style zone or click any school logo to flip its trading card and inspect its game-by-game season heartbeat.</p>
         </div>
       </div>
 
-      <div class="quad-grid">
-        <div class="chart-frame">
+      <div class="filter-row">
+        <button class="fchip active" onclick="setArchFilter('ALL', this)">All 18 Teams</button>
+        <button class="fchip" onclick="setArchFilter('Two-Way Juggernaut', this)">Two-Way Juggernauts</button>
+        <button class="fchip" onclick="setArchFilter('Full-Court Frenzy', this)">Full-Court Frenzy</button>
+        <button class="fchip" onclick="setArchFilter('Half-Court Bully', this)">Half-Court Bullies</button>
+        <button class="fchip" onclick="setArchFilter('Perimeter / Tempo', this)">Perimeter / Tempo</button>
+      </div>
+
+      <div class="quad-layout">
+        <div class="plot-box">
           <div id="quadChart" style="height:520px;"></div>
         </div>
-        <aside class="dossier">
+        <aside class="tcard">
           <div>
-            <div class="dossier-top">
+            <div class="tcard-head">
               <img id="dosLogo" src="" alt="" />
               <div>
-                <h3 class="dossier-name" id="dosName">Maryland</h3>
-                <div class="dossier-sub" id="dosSub">24–9 · AP #20</div>
+                <h3 class="tcard-name" id="dosName">Maryland</h3>
+                <div class="tcard-meta" id="dosSub">24–9 · AP #20</div>
               </div>
             </div>
-            <div class="arch-tag" id="dosArch">Two-Way Juggernaut</div>
-            <table class="stat-table">
-              <tr><td>Big Ten Net Rank</td><td id="dosNetRank">#3</td></tr>
-              <tr><td>Net Rating (ORtg − DRtg)</td><td id="dosNet">+24.2</td></tr>
-              <tr><td>Off / Def Rating</td><td id="dosOD">109.9 / 85.7</td></tr>
-              <tr><td>Points Per Game</td><td id="dosPPG">82.3</td></tr>
-              <tr><td>Paint / Chaos Share</td><td id="dosPC">47.7% / 43.7%</td></tr>
-              <tr><td>3-Point Attempt Rate</td><td id="dos3PA">31.9%</td></tr>
-            </table>
-            <div class="hb-wrap">
+            <div class="arch-pill" id="dosArch">Two-Way Juggernaut</div>
+            <div class="mini-stats">
+              <div class="ms-box"><div class="mk">Net Rating</div><div class="mv" id="dosNet">+24.2</div></div>
+              <div class="ms-box"><div class="mk">Big Ten Rank</div><div class="mv" id="dosNetRank">#3 / 18</div></div>
+              <div class="ms-box"><div class="mk">Points / Game</div><div class="mv" id="dosPPG">82.3</div></div>
+              <div class="ms-box"><div class="mk">ORtg / DRtg</div><div class="mv" id="dosOD">109.9 / 85.7</div></div>
+              <div class="ms-box"><div class="mk">Paint Share</div><div class="mv" id="dosPaint">47.7%</div></div>
+              <div class="ms-box"><div class="mk">Chaos Share</div><div class="mv" id="dosChaos">43.7%</div></div>
+            </div>
+            <div>
               <div class="hb-label">
-                <span>Season Heartbeat (Margin / Game)</span>
+                <span>Season Heartbeat (Margin)</span>
                 <span id="hbCount">33 GP</span>
               </div>
               <div class="hb-strip" id="hbStrip"></div>
               <div class="hb-tip" id="hbTip">Hover any game bar to inspect result</div>
             </div>
           </div>
-          <button class="dossier-btn" onclick="sendDossierToMatchup()">Compare in Team DNA ↓</button>
+          <button class="cta-btn" onclick="sendDossierToMatchup()">Lock into DNA Matchup ↓</button>
         </aside>
       </div>
     </section>
 
     <!-- ACT III -->
-    <section class="chapter" id="act3">
-      <div class="chapter-head">
+    <section class="panel" id="act3">
+      <div class="panel-head">
         <div>
-          <div class="ch-num">Act 03 · Head-to-Head Fingerprint (<span class="yr-tag">2026</span>)</div>
+          <div class="act-badge">Act 03 · Head-to-Head (<span class="yr-tag">2026</span>)</div>
           <h2>Style DNA: Tale of the Tape</h2>
-          <p class="ch-lead">
-            Five normalized Big Ten percentiles (0–100) reveal how two teams build wins in completely different shapes.
-          </p>
+          <p class="sub">Compare any two Big Ten programs across 5 conference-scaled DNA dimensions and live tug-of-war stat bars.</p>
         </div>
       </div>
 
-      <div class="matchup-bar">
-        <div class="team-pick">
+      <div class="vs-strip">
+        <div class="pick">
           <img id="logoA" src="" alt="" />
           <div>
-            <select class="editorial-select" id="selA" onchange="renderDNA()"></select>
-            <div class="mono" style="font-size:11.5px;color:var(--ink-soft);" id="metaA"></div>
+            <select class="zine-sel" id="selA" onchange="renderDNA()"></select>
+            <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:4px;" id="metaA"></div>
           </div>
         </div>
-        <div class="vs-label">vs.</div>
-        <div class="team-pick right">
+        <div class="vs-badge">VS</div>
+        <div class="pick right">
           <div>
-            <select class="editorial-select" id="selB" onchange="renderDNA()"></select>
-            <div class="mono" style="font-size:11.5px;color:var(--ink-soft);" id="metaB"></div>
+            <select class="zine-sel" id="selB" onchange="renderDNA()"></select>
+            <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:4px;" id="metaB"></div>
           </div>
           <img id="logoB" src="" alt="" />
         </div>
       </div>
 
       <div class="dna-grid">
-        <div class="chart-frame">
-          <div id="radarChart" style="height:400px;"></div>
+        <div class="plot-box">
+          <div id="radarChart" style="height:390px;"></div>
         </div>
-        <div class="chart-frame">
-          <div id="barChart" style="height:400px;"></div>
-        </div>
+        <div class="tug-box" id="tugBars"></div>
       </div>
     </section>
 
     <!-- ACT IV -->
-    <section class="chapter" id="act4" style="border-bottom:none;">
-      <div class="chapter-head">
+    <section class="panel" id="act4">
+      <div class="panel-head">
         <div>
-          <div class="ch-num">Act 04 · Venue Splits (<span class="yr-tag">2026</span>)</div>
+          <div class="act-badge">Act 04 · Venue Splits (<span class="yr-tag">2026</span>)</div>
           <h2>The Home-Court Fortress</h2>
-          <p class="ch-lead">
-            How much does a packed home arena matter? Compare every Big Ten team's performance at home versus on the road.
-          </p>
+          <p class="sub">Home vs. Away gap across all 18 Big Ten arenas. Toggle between average point margin and win percentage.</p>
         </div>
-        <div class="ctrl-group">
-          <div class="seg">
-            <button id="fmDiff" class="active" onclick="setFortressMetric('diff')">Avg Margin</button>
-            <button id="fmWin" onclick="setFortressMetric('win')">Win %</button>
-          </div>
-          <div class="seg">
-            <button id="fsSwing" class="active" onclick="setFortressSort('swing')">Sort: Swing</button>
-            <button id="fsHome" onclick="setFortressSort('home')">Home</button>
-            <button id="fsAway" onclick="setFortressSort('away')">Road Grit</button>
-          </div>
+        <div class="btn-row">
+          <button class="tbtn active" id="fmDiff" onclick="setFortressMetric('diff')">Avg Margin</button>
+          <button class="tbtn" id="fmWin" onclick="setFortressMetric('win')">Win %</button>
+          <button class="tbtn active" id="fsSwing" onclick="setFortressSort('swing')">Sort: Swing</button>
+          <button class="tbtn" id="fsHome" onclick="setFortressSort('home')">Home</button>
+          <button class="tbtn" id="fsAway" onclick="setFortressSort('away')">Road Grit</button>
         </div>
       </div>
-
-      <div class="fortress-legend">
-        <span><span class="dot-swatch" style="background:var(--terp);"></span>HOME GAMES</span>
-        <span><span class="dot-swatch" style="background:var(--paper-card);border:2px solid var(--navy);"></span>AWAY GAMES</span>
-        <span style="color:var(--ink-soft);">Line length = Home-to-Road gap</span>
-      </div>
-      <div class="chart-frame">
+      <div class="plot-box">
         <div id="fortressChart" style="height:560px;"></div>
       </div>
     </section>
 
     <footer>
-      <div>SOURCE: 2027 BTAA NCAA WOMEN'S BASKETBALL DATASET (SPORTSDATAVERSE / ESPN). DATA DOWNLOADS DISABLED.</div>
-      <div>AI DISCLOSURE: GENERATIVE AI ASSISTED WITH CODE ARCHITECTURE AND LAYOUT DESIGN.</div>
+      <div>SOURCE: 2027 BTAA NCAA WOMEN'S BASKETBALL DATASET (SPORTSDATAVERSE / ESPN). RAW DATA DOWNLOADS DISABLED.</div>
+      <div>AI DISCLOSURE: GENERATIVE AI ASSISTED WITH CODE ARCHITECTURE AND VISUAL DESIGN PROTOTYPING.</div>
     </footer>
   </div>
 
@@ -672,6 +717,7 @@ html = f"""<!DOCTYPE html>
     const DATA = {data_json};
     let currentSeason = "2026";
     let inspectedTeam = "Maryland";
+    let archFilter = "ALL";
     let fortressMetric = "diff";
     let fortressSort = "swing";
     const plotCfg = {{ responsive: true, displayModeBar: false }};
@@ -694,36 +740,43 @@ html = f"""<!DOCTYPE html>
       Plotly.newPlot("eraChart", [
         {{
           x: yrs, y: fg3, name: "3PA Rate", mode: "lines+markers",
-          line: {{ color: "#1B4965", width: 3 }},
-          marker: {{ size: 6, color: "#1B4965" }},
+          line: {{ color: "#1D5B9B", width: 3.5 }},
+          marker: {{ size: 8, color: "#1D5B9B", line: {{ color: "#111", width: 1.5 }} }},
           hovertemplate: "<b>%{{x}}</b><br>3PA Rate: %{{y:.1f}}%<extra></extra>"
         }},
         {{
           x: yrs, y: ft, name: "FT Rate", mode: "lines+markers",
-          line: {{ color: "#B45309", width: 2.5, dash: "dot" }},
-          marker: {{ size: 6, color: "#B45309" }},
+          line: {{ color: "#E03A3E", width: 3, dash: "dot" }},
+          marker: {{ size: 8, color: "#F4B400", line: {{ color: "#111", width: 1.5 }} }},
           hovertemplate: "<b>%{{x}}</b><br>FT Rate: %{{y:.1f}}%<extra></extra>"
         }}
       ], {{
-        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-        font: {{ family: "IBM Plex Mono, monospace", color: "#121212", size: 11 }},
+        paper_bgcolor: "#FFFFFF", plot_bgcolor: "#FFFFFF",
+        font: {{ family: "JetBrains Mono, monospace", color: "#111111", size: 11 }},
         showlegend: false,
-        margin: {{ t: 24, r: 125, b: 44, l: 56 }},
-        xaxis: {{ dtick: 1, showgrid: false, linecolor: "#121212", range: [2013.6, 2026.5] }},
-        yaxis: {{ title: "% of FGA", gridcolor: "#E4DDD0", range: [24, 37], zeroline: false }},
+        margin: {{ t: 24, r: 128, b: 44, l: 56 }},
+        xaxis: {{ dtick: 1, showgrid: false, linecolor: "#111111", linewidth: 2, range: [2013.6, 2026.5] }},
+        yaxis: {{ title: "% OF FGA", gridcolor: "#ECE7DD", range: [24, 37], zeroline: false }},
         annotations: [
           {{
             x: lastYr, y: fg3[fg3.length - 1], xanchor: "left", xshift: 10,
             text: `<b>3PA RATE</b> ${{fg3[fg3.length - 1].toFixed(1)}}%`,
-            showarrow: false, font: {{ color: "#1B4965", size: 11 }}
+            showarrow: false, font: {{ color: "#1D5B9B", size: 11 }}
           }},
           {{
             x: lastYr, y: ft[ft.length - 1], xanchor: "left", xshift: 10,
             text: `<b>FT RATE</b> ${{ft[ft.length - 1].toFixed(1)}}%`,
-            showarrow: false, font: {{ color: "#B45309", size: 11 }}
+            showarrow: false, font: {{ color: "#E03A3E", size: 11 }}
           }}
         ]
       }}, plotCfg);
+    }}
+
+    function setArchFilter(val, btn) {{
+      archFilter = val;
+      document.querySelectorAll(".fchip").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderQuad();
     }}
 
     function renderHeartbeat(teamObj) {{
@@ -737,21 +790,21 @@ html = f"""<!DOCTYPE html>
 
       games.forEach(g => {{
         const slot = document.createElement("div");
-        slot.className = "hb-bar-slot";
+        slot.className = "hb-slot";
         const bar = document.createElement("div");
         bar.className = "hb-bar";
         const pct = Math.max(8, Math.min(48, (Math.abs(g.diff) / maxAbs) * 48));
         bar.style.height = pct + "%";
         if (g.diff >= 0) {{
-          bar.style.background = "#1B4965";
+          bar.style.background = "#10B981";
           bar.style.marginBottom = pct + "%";
         }} else {{
-          bar.style.background = "#C8102E";
+          bar.style.background = "#E03A3E";
           bar.style.marginTop = pct + "%";
         }}
         slot.onmouseenter = () => {{
           const sign = g.diff >= 0 ? "+" : "";
-          const wl = g.diff >= 0 ? "W" : "L";
+          const wl = g.diff >= 0 ? "WIN" : "LOSS";
           const loc = g.ha === "H" ? "vs" : "@";
           tip.textContent = `${{g.d}} · ${{wl}} (${{sign}}${{g.diff}}) ${{loc}} ${{g.opp}}`;
         }};
@@ -772,8 +825,8 @@ html = f"""<!DOCTYPE html>
       document.getElementById("dosNet").textContent = `${{t.net_rtg >= 0 ? "+" : ""}}${{t.net_rtg.toFixed(1)}}`;
       document.getElementById("dosOD").textContent = `${{t.ortg.toFixed(1)}} / ${{t.drtg.toFixed(1)}}`;
       document.getElementById("dosPPG").textContent = t.ppg.toFixed(1);
-      document.getElementById("dosPC").textContent = `${{t.paint_share.toFixed(1)}}% / ${{t.chaos_share.toFixed(1)}}%`;
-      document.getElementById("dos3PA").textContent = `${{t.fg3_rate.toFixed(1)}}%`;
+      document.getElementById("dosPaint").textContent = `${{t.paint_share.toFixed(1)}}%`;
+      document.getElementById("dosChaos").textContent = `${{t.chaos_share.toFixed(1)}}%`;
       renderHeartbeat(t);
     }}
 
@@ -827,11 +880,11 @@ html = f"""<!DOCTYPE html>
         customdata: rows.map(r => [r.record, r.net_rtg, r.ppg, r.archetype]),
         mode: "markers",
         marker: {{
-          size: 34,
-          color: rows.map(r => r.name === inspectedTeam ? "rgba(200,16,46,0.16)" : "rgba(0,0,0,0)"),
+          size: 36,
+          color: rows.map(r => r.name === inspectedTeam ? "rgba(244,180,0,0.4)" : "rgba(0,0,0,0)"),
           line: {{
-            color: rows.map(r => r.name === inspectedTeam ? "#C8102E" : "rgba(0,0,0,0)"),
-            width: 2
+            color: rows.map(r => r.name === inspectedTeam ? "#111111" : "rgba(0,0,0,0)"),
+            width: 2.5
           }}
         }},
         hovertemplate:
@@ -844,26 +897,27 @@ html = f"""<!DOCTYPE html>
       const logos = rows.map(r => ({{
         source: r.logo, xref: "x", yref: "y",
         x: r.paint_share, y: r.chaos_share,
-        sizex: (maxX - minX) * 0.085, sizey: (maxY - minY) * 0.085,
-        xanchor: "center", yanchor: "middle", layer: "above"
+        sizex: (maxX - minX) * 0.088, sizey: (maxY - minY) * 0.088,
+        xanchor: "center", yanchor: "middle", layer: "above",
+        opacity: (archFilter === "ALL" || r.archetype === archFilter) ? 1.0 : 0.16
       }}));
 
       const layout = {{
-        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-        font: {{ family: "IBM Plex Mono, monospace", color: "#121212", size: 11 }},
-        margin: {{ t: 20, r: 20, b: 48, l: 56 }},
-        xaxis: {{ title: "PAINT SCORING SHARE (%)", range: [minX, maxX], gridcolor: "#E4DDD0", zeroline: false }},
-        yaxis: {{ title: "CHAOS SHARE: FB + TOV PTS (%)", range: [minY, maxY], gridcolor: "#E4DDD0", zeroline: false }},
+        paper_bgcolor: "#FFFFFF", plot_bgcolor: "#FFFFFF",
+        font: {{ family: "JetBrains Mono, monospace", color: "#111111", size: 11 }},
+        margin: {{ t: 22, r: 22, b: 48, l: 58 }},
+        xaxis: {{ title: "PAINT SCORING SHARE (%)", range: [minX, maxX], gridcolor: "#ECE7DD", zeroline: false }},
+        yaxis: {{ title: "CHAOS SHARE: FB + TOV PTS (%)", range: [minY, maxY], gridcolor: "#ECE7DD", zeroline: false }},
         images: logos,
         shapes: [
-          {{ type: "line", x0: medP, x1: medP, y0: minY, y1: maxY, line: {{ color: "#121212", dash: "dot", width: 1.2 }} }},
-          {{ type: "line", y0: medC, y1: medC, x0: minX, x1: maxX, line: {{ color: "#121212", dash: "dot", width: 1.2 }} }}
+          {{ type: "line", x0: medP, x1: medP, y0: minY, y1: maxY, line: {{ color: "#111111", dash: "dash", width: 1.5 }} }},
+          {{ type: "line", y0: medC, y1: medC, x0: minX, x1: maxX, line: {{ color: "#111111", dash: "dash", width: 1.5 }} }}
         ],
         annotations: [
-          {{ x: 0.99, y: 0.99, xref: "paper", yref: "paper", text: "TWO-WAY JUGGERNAUTS", showarrow: false, font: {{ size: 10, color: "#1B4965" }}, xanchor: "right", yanchor: "top" }},
-          {{ x: 0.01, y: 0.99, xref: "paper", yref: "paper", text: "FULL-COURT FRENZY", showarrow: false, font: {{ size: 10, color: "#B45309" }}, xanchor: "left", yanchor: "top" }},
-          {{ x: 0.99, y: 0.01, xref: "paper", yref: "paper", text: "HALF-COURT BULLIES", showarrow: false, font: {{ size: 10, color: "#52504B" }}, xanchor: "right", yanchor: "bottom" }},
-          {{ x: 0.01, y: 0.01, xref: "paper", yref: "paper", text: "PERIMETER / TEMPO", showarrow: false, font: {{ size: 10, color: "#52504B" }}, xanchor: "left", yanchor: "bottom" }}
+          {{ x: 0.99, y: 0.99, xref: "paper", yref: "paper", text: "TWO-WAY JUGGERNAUTS", showarrow: false, bgcolor: "#F4B400", bordercolor: "#111", borderwidth: 1.5, borderpad: 4, font: {{ size: 9.5, color: "#111" }}, xanchor: "right", yanchor: "top" }},
+          {{ x: 0.01, y: 0.99, xref: "paper", yref: "paper", text: "FULL-COURT FRENZY", showarrow: false, bgcolor: "#E03A3E", bordercolor: "#111", borderwidth: 1.5, borderpad: 4, font: {{ size: 9.5, color: "#fff" }}, xanchor: "left", yanchor: "top" }},
+          {{ x: 0.99, y: 0.01, xref: "paper", yref: "paper", text: "HALF-COURT BULLIES", showarrow: false, bgcolor: "#1D5B9B", bordercolor: "#111", borderwidth: 1.5, borderpad: 4, font: {{ size: 9.5, color: "#fff" }}, xanchor: "right", yanchor: "bottom" }},
+          {{ x: 0.01, y: 0.01, xref: "paper", yref: "paper", text: "PERIMETER / TEMPO", showarrow: false, bgcolor: "#FBF8F1", bordercolor: "#111", borderwidth: 1.5, borderpad: 4, font: {{ size: 9.5, color: "#111" }}, xanchor: "left", yanchor: "bottom" }}
         ]
       }};
 
@@ -882,58 +936,62 @@ html = f"""<!DOCTYPE html>
 
       document.getElementById("logoA").src = A.logo;
       document.getElementById("logoB").src = B.logo;
-      document.getElementById("metaA").textContent = `${{A.record}} · Net ${{A.net_rtg >= 0 ? "+" : ""}}${{A.net_rtg.toFixed(1)}} · ${{A.archetype}}`;
-      document.getElementById("metaB").textContent = `${{B.record}} · Net ${{B.net_rtg >= 0 ? "+" : ""}}${{B.net_rtg.toFixed(1)}} · ${{B.archetype}}`;
+      document.getElementById("metaA").textContent = `${{A.record}} · NET ${{A.net_rtg >= 0 ? "+" : ""}}${{A.net_rtg.toFixed(1)}}`;
+      document.getElementById("metaB").textContent = `${{B.record}} · NET ${{B.net_rtg >= 0 ? "+" : ""}}${{B.net_rtg.toFixed(1)}}`;
 
       const colA = A.color;
-      const colB = B.color === A.color ? "#1B4965" : B.color;
+      const colB = B.color === A.color ? "#1D5B9B" : B.color;
       const cats = ["PAINT SHARE", "CHAOS SHARE", "3PA RATE", "DEF STOP", "WIN RATE", "PAINT SHARE"];
 
       Plotly.newPlot("radarChart", [
         {{
           type: "scatterpolar", r: [...A.dna, A.dna[0]], theta: cats,
           fill: "toself", name: A.name,
-          line: {{ color: colA, width: 2.5 }}, fillcolor: colA + "33"
+          line: {{ color: colA, width: 3 }}, fillcolor: colA + "40"
         }},
         {{
           type: "scatterpolar", r: [...B.dna, B.dna[0]], theta: cats,
           fill: "toself", name: B.name,
-          line: {{ color: colB, width: 2.5, dash: "dot" }}, fillcolor: colB + "26"
+          line: {{ color: colB, width: 3, dash: "dot" }}, fillcolor: colB + "30"
         }}
       ], {{
-        paper_bgcolor: "rgba(0,0,0,0)",
-        font: {{ family: "IBM Plex Mono, monospace", color: "#121212", size: 10.5 }},
+        paper_bgcolor: "#FFFFFF",
+        font: {{ family: "JetBrains Mono, monospace", color: "#111111", size: 10.5 }},
         polar: {{
-          bgcolor: "#F6F3EC",
-          radialaxis: {{ visible: true, range: [0, 105], showticklabels: false, gridcolor: "#D4CCC0" }},
-          angularaxis: {{ gridcolor: "#D4CCC0", linecolor: "#121212" }}
+          bgcolor: "#FBF8F1",
+          radialaxis: {{ visible: true, range: [0, 105], showticklabels: false, gridcolor: "#D6CFC2" }},
+          angularaxis: {{ gridcolor: "#D6CFC2", linecolor: "#111111", linewidth: 1.5 }}
         }},
-        margin: {{ t: 36, r: 44, b: 36, l: 44 }},
+        margin: {{ t: 32, r: 44, b: 36, l: 44 }},
         legend: {{ orientation: "h", y: -0.08 }}
       }}, plotCfg);
 
-      const metrics = ["Fast Break Pts", "Turnover Pts", "Paint Pts", "Net Rating", "Points / Game"];
-      const vA = [A.fb_pts, A.tov_pts, A.paint_pts, A.net_rtg, A.ppg];
-      const vB = [B.fb_pts, B.tov_pts, B.paint_pts, B.net_rtg, B.ppg];
-
-      Plotly.newPlot("barChart", [
-        {{
-          y: metrics, x: vA, name: A.name, type: "bar", orientation: "h",
-          marker: {{ color: colA }}, text: vA.map(v => v.toFixed(1)), textposition: "outside"
-        }},
-        {{
-          y: metrics, x: vB, name: B.name, type: "bar", orientation: "h",
-          marker: {{ color: colB }}, text: vB.map(v => v.toFixed(1)), textposition: "outside"
-        }}
-      ], {{
-        barmode: "group",
-        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-        font: {{ family: "IBM Plex Mono, monospace", color: "#121212", size: 11 }},
-        margin: {{ t: 24, r: 44, b: 36, l: 112 }},
-        xaxis: {{ gridcolor: "#E4DDD0", zerolinecolor: "#121212" }},
-        yaxis: {{ showgrid: false }},
-        legend: {{ orientation: "h", y: 1.1 }}
-      }}, plotCfg);
+      // Custom Animated Tug-of-War Bars
+      const specs = [
+        {{ label: "POINTS PER GAME", a: A.ppg, b: B.ppg, max: 95, fmt: v => v.toFixed(1) }},
+        {{ label: "OFFENSIVE RATING", a: A.ortg, b: B.ortg, max: 130, fmt: v => v.toFixed(1) }},
+        {{ label: "PAINT POINTS / G", a: A.paint_pts, b: B.paint_pts, max: 50, fmt: v => v.toFixed(1) }},
+        {{ label: "CHAOS SHARE (FB+TOV)", a: A.chaos_share, b: B.chaos_share, max: 55, fmt: v => v.toFixed(1) + "%" }},
+        {{ label: "3-POINT ATTEMPT RATE", a: A.fg3_rate, b: B.fg3_rate, max: 45, fmt: v => v.toFixed(1) + "%" }}
+      ];
+      const tug = document.getElementById("tugBars");
+      tug.innerHTML = specs.map(s => {{
+        const wA = Math.min(100, Math.max(8, (s.a / s.max) * 100));
+        const wB = Math.min(100, Math.max(8, (s.b / s.max) * 100));
+        return `
+          <div class="tug-row">
+            <div class="tug-labels">
+              <span style="color:${{colA}}">${{s.fmt(s.a)}}</span>
+              <span>${{s.label}}</span>
+              <span style="color:${{colB}}">${{s.fmt(s.b)}}</span>
+            </div>
+            <div class="tug-track">
+              <div class="tug-left"><div class="tug-fill" style="width:${{wA}}%;background:${{colA}};"></div></div>
+              <div class="tug-right"><div class="tug-fill" style="width:${{wB}}%;background:${{colB}};"></div></div>
+            </div>
+          </div>
+        `;
+      }}).join("");
     }}
 
     function setFortressMetric(m) {{
@@ -964,42 +1022,36 @@ html = f"""<!DOCTYPE html>
       }});
 
       const names = rows.map(r => r.name);
-      const hVals = rows.map(r => r[hKey]);
-      const aVals = rows.map(r => r[aKey]);
-
-      const shapes = rows.map((r, i) => ({{
-        type: "line",
-        x0: r[aKey], x1: r[hKey], y0: r.name, y1: r.name,
-        line: {{ color: r.name === "Maryland" ? "#C8102E" : "#8C857B", width: r.name === "Maryland" ? 3 : 2 }}
+      const shapes = rows.map(r => ({{
+        type: "line", x0: r[aKey], x1: r[hKey], y0: r.name, y1: r.name,
+        line: {{ color: r.name === "Maryland" ? "#E03A3E" : "#111111", width: r.name === "Maryland" ? 3.5 : 2 }}
       }}));
-
-      const unit = isDiff ? " pts" : "%";
-      const fmt = v => (isDiff && v >= 0 ? "+" : "") + v.toFixed(1) + unit;
 
       Plotly.newPlot("fortressChart", [
         {{
-          x: aVals, y: names, mode: "markers", name: "Away",
-          marker: {{ size: 11, color: "#FCFBF8", line: {{ color: "#1B4965", width: 2.5 }} }},
+          x: rows.map(r => r[aKey]), y: names, mode: "markers", name: "Away",
+          marker: {{ size: 12, color: "#FBF8F1", line: {{ color: "#1D5B9B", width: 2.8 }} }},
           hovertemplate: "<b>%{{y}} (Away)</b><br>" + (isDiff ? "Avg Margin: %{{x:+.1f}} pts" : "Win Rate: %{{x:.1f}}%") + "<extra></extra>"
         }},
         {{
-          x: hVals, y: names, mode: "markers+text", name: "Home",
-          marker: {{ size: 12, color: "#C8102E", line: {{ color: "#121212", width: 1 }} }},
+          x: rows.map(r => r[hKey]), y: names, mode: "markers+text", name: "Home",
+          marker: {{ size: 13, color: "#E03A3E", line: {{ color: "#111111", width: 1.8 }} }},
           text: rows.map(r => `  Δ ${{r[sKey] >= 0 ? "+" : ""}}${{r[sKey].toFixed(1)}}${{isDiff ? "" : "%"}}`),
           textposition: "middle right",
-          textfont: {{ size: 10.5, color: "#52504B" }},
+          textfont: {{ size: 10.5, color: "#111111" }},
           hovertemplate: "<b>%{{y}} (Home)</b><br>" + (isDiff ? "Avg Margin: %{{x:+.1f}} pts" : "Win Rate: %{{x:.1f}}%") + "<extra></extra>"
         }}
       ], {{
-        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-        font: {{ family: "IBM Plex Mono, monospace", color: "#121212", size: 11 }},
-        showlegend: false,
-        margin: {{ t: 16, r: 78, b: 44, l: 118 }},
+        paper_bgcolor: "#FFFFFF", plot_bgcolor: "#FFFFFF",
+        font: {{ family: "JetBrains Mono, monospace", color: "#111111", size: 11 }},
+        showlegend: true,
+        legend: {{ orientation: "h", y: 1.07 }},
+        margin: {{ t: 24, r: 80, b: 44, l: 118 }},
         shapes: shapes,
         xaxis: {{
           title: isDiff ? "AVERAGE SCORING MARGIN (PTS)" : "WIN PERCENTAGE (%)",
-          gridcolor: "#E4DDD0",
-          zeroline: isDiff, zerolinecolor: "#121212", zerolinewidth: 1.2,
+          gridcolor: "#ECE7DD",
+          zeroline: isDiff, zerolinecolor: "#111111", zerolinewidth: 1.5,
           range: isDiff ? [-26, 40] : [0, 114]
         }},
         yaxis: {{ showgrid: false }}
@@ -1016,4 +1068,41 @@ html = f"""<!DOCTYPE html>
 out_path = BASE_DIR / "index.html"
 with open(out_path, "w", encoding="utf-8") as f:
     f.write(html)
-print(f"Generated {out_path} successfully!")
+
+# 6. Auto-Generate GitHub README.md with Embedded Preview + Live Launch Button
+readme = """# 🏀 The DNA of Big Ten Women's Basketball
+
+[![Launch Live Interactive Dashboard](https://img.shields.io/badge/Launch%20Interactive%20Dashboard-GitHub%20Pages-E03A3E?style=for-the-badge&logo=github)](https://laflamex07.github.io/btaa-2027-wbb-dna/)
+![Event](https://img.shields.io/badge/2027%20BTAA-Data%20Viz%20Championship-F4B400?style=for-the-badge)
+![University](https://img.shields.io/badge/University%20of%20Maryland-%23TerpsLoveData-111111?style=for-the-badge)
+
+> **Explore how a decade-long NCAA shot-diet shift fractured into four unmistakable Big Ten play-styles—from full-court chaos to paint dominance and home-court fortresses.**
+
+---
+
+## Visual Preview
+
+![The DNA of Big Ten Women's Basketball Preview](assets/preview_dashboard.png)
+
+*(Click the red **Launch Interactive Dashboard** badge above to filter archetypes, inspect every team's game-by-game Season Heartbeat, and run live Head-to-Head DNA matchups across 2024–2026.)*
+
+---
+
+## What's Inside the Interactive Story
+1. **Act 01 · The Modern Shot Diet (2014–2026):** Tracks NCAA Division I vs. Big Ten three-point attempt rate (`28.6% → 34.0%`) overtaking free-throw attempt rate (`32.8% → 28.3%`).
+2. **Act 02 · Hype (Chaos) vs. Paint Control:** Plots all 18 Big Ten schools with official logos across four tactical archetypes, paired with a clickable **Trading-Card Dossier** and **Season Heartbeat Barcode**.
+3. **Act 03 · Style DNA (Tale of the Tape):** Overlays any two Big Ten teams on a 5-axis normalized radar (*Paint Share, Chaos Share, 3PA Rate, Defensive Stop, Win Rate*) alongside animated tug-of-war stat bars.
+4. **Act 04 · The Home-Court Fortress:** Compares Home vs. Away scoring margins and win percentages across every Big Ten arena.
+
+---
+
+## Data & AI Disclosure
+* **Source:** Official 2027 BTAA NCAA Women's Basketball Dataset (SportsDataverse / ESPN `team_box.csv`, `teams.csv`, `rankings.csv`). Raw data files are excluded from this repository in compliance with BTAA guidelines.
+* **AI Disclosure:** Generative AI was used to assist with Python data pipeline structuring, Plotly/HTML interactivity, and UI layout prototyping.
+"""
+
+readme_path = BASE_DIR / "README.md"
+with open(readme_path, "w", encoding="utf-8") as f:
+    f.write(readme)
+
+print(f"Generated:\n - {out_path}\n - {preview_path}\n - {readme_path}")
