@@ -1,6 +1,6 @@
 # 🏀 How Big Ten Women's Basketball Wins
 
-[![Launch Live Interactive Dashboard](https://img.shields.io/badge/Launch%20Interactive%20Dashboard-GitHub%20Pages-D9232E?style=for-the-badge&logo=github)](https://laflamex07.github.io/btaa-2027-wbb-dna/)
+[![Launch Live Interactive Dashboard](https://img.shields.io/badge/Launch%20Interactive%20Dashboard-GitHub%20Pages-D9232E?style=for-the-badge&logo=github)](https://laflamex07.github.io/Data-Viz-Championship-2027-Entry-Amit-Murkalmath/)
 ![Event](https://img.shields.io/badge/2027%20BTAA-Data%20Viz%20Championship-F5B700?style=for-the-badge)
 ![University](https://img.shields.io/badge/University%20of%20Maryland-%23TerpsLoveData-121417?style=for-the-badge)
 
