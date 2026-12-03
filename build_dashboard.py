@@ -629,7 +629,7 @@ html = f"""<!DOCTYPE html>
       <div>
         <p class="hero-copy">
           Over the past decade, college women's basketball shifted heavily toward three-point shooting.
-          Inside the 18-team Big Ten, teams now win in four distinct ways—from fast-break pressure to
+          Inside the 18 team Big Ten, teams now win in four distinct ways; from fast break pressure to
           inside-the-paint dominance and strong home-court play.
         </p>
         <div class="hero-pills">
@@ -651,7 +651,7 @@ html = f"""<!DOCTYPE html>
         <div>
           <div class="act-badge">01 · 12-Year Trend</div>
           <h2>More Three-Pointers, Fewer Free Throws (2014–2026)</h2>
-          <p class="sub">In 2016, three-point attempts passed free-throw attempts across Division I women's basketball—and the gap has widened every year since.</p>
+          <p class="sub">In 2016, three-point attempts passed free-throw attempts across Division I women's basketball; and the gap has widened every year since.</p>
         </div>
         <div class="btn-row">
           <button class="tbtn active" id="btnAll" onclick="renderEra('all')">All NCAA D1</button>
@@ -779,7 +779,7 @@ html = f"""<!DOCTYPE html>
 
     <footer>
       <div>SOURCE: 2027 BTAA NCAA WOMEN'S BASKETBALL DATASET (SPORTSDATAVERSE / ESPN). RAW DATA DOWNLOADS DISABLED.</div>
-      <div>BUILT FOR THE 2027 BTAA DATA VIZ CHAMPIONSHIP · AI USED FOR MINOR COSMETIC STYLING ADJUSTMENTS.</div>
+      <div>BUILT FOR THE 2027 BTAA DATA VIZ CHAMPIONSHIP · AI USED FOR UI DESIGN AND COSMETIC STYLING ADJUSTMENTS.</div>
     </footer>
   </div>
 
