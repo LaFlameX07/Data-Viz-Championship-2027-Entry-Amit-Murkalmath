@@ -6,7 +6,7 @@
 
 ## About This Project
 
-**How Big Ten Women's Basketball Wins** is an interactive visual story exploring how college women's basketball has changed over the past decade—and how the 18 teams in the Big Ten win games in very different ways.
+**How Big Ten Women's Basketball Wins** is an interactive visual story exploring how college women's basketball has changed over the past decade and how the 18 teams in the Big Ten win games in very different ways.
 
 Starting with a 12-year look at Division I shot selection (2014–2026), where three-point attempts climbed from 28.6% to 34.0% while free-throw attempts declined, the dashboard zooms into the Big Ten by comparing **Fast-Break & Turnover Scoring** against **Inside-the-Paint Scoring**. Clicking any school logo opens its season profile and game-by-game margin strip. Visitors can also compare any two Big Ten teams head-to-head across five core categories and see how strongly home-court advantage swings scoring margins across all 18 arenas.
 
@@ -30,4 +30,4 @@ Starting with a 12-year look at Division I shot selection (2014–2026), where t
 
 ## Data Source
 * **Source:** Official 2027 BTAA NCAA Women's Basketball Dataset (SportsDataverse / ESPN `team_box.csv`, `teams.csv`, `rankings.csv`). Raw data files are excluded from this repository in compliance with BTAA guidelines.
-* **Note:** AI was used only for minor cosmetic styling adjustments.
+* **Note:** AI was used only for UI and cosmetic styling adjustments.
